@@ -5,8 +5,8 @@ patch series (`patches/series` + `patches/`) and the build utilities that
 turn Chromium into Hydrogen/Hydrogen. The actual compilation is driven by the
 platform wrapper repos:
 
-- macOS: <https://github.com/imputnet/helium-macos> (embeds this repo as the
-  `hydrogen-chromium` submodule)
+- macOS: <https://github.com/AverageYT/hydrogen-macos> (embeds this repo as the
+  `helium-chromium` submodule)
 - Linux: <https://github.com/imputnet/helium-linux>
 - Windows: <https://github.com/imputnet/helium-windows>
 
@@ -34,23 +34,18 @@ git clone /tmp/hydrogen.bundle hydrogen
 1. Install build dependencies:
 
    ```sh
-   brew install python@3.13 ninja wget coreutils readline
+   brew install python@3.13 ninja node wget coreutils readline
    pip3 install --break-system-packages httplib2==0.22.0 requests pillow
    xcodebuild -downloadComponent MetalToolchain
    brew unlink binutils   # use Xcode's binutils
    ```
 
-2. Clone the build wrapper and point its patch submodule at this repo:
+2. Clone the Hydrogen wrapper with its pinned browser patch submodule:
 
    ```sh
-   git clone --recurse-submodules https://github.com/imputnet/helium-macos.git
+   git clone --recurse-submodules https://github.com/AverageYT/hydrogen-macos.git
    cd hydrogen-macos
-   rm -rf hydrogen-chromium
-   git clone /path/to/hydrogen hydrogen-chromium   # the Hydrogen patch source
    ```
-
-   (Alternatively, keep the submodule and swap its remote:
-   `cd hydrogen-chromium && git remote set-url origin /path/to/hydrogen && git fetch && git checkout main`)
 
 3. Build:
 

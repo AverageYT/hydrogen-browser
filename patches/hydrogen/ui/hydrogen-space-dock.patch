@@ -14,13 +14,21 @@ diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
+@@ -84,6 +84,7 @@
+ class ExclusiveAccessBubbleViews;
+ class ExclusiveAccessBubbleViewsContext;
+ class HydrogenLayoutStateController;
++class HydrogenSpacesController;
+ class InfoBarContainerView;
+ class LocationBarView;
+ class MultiContentsView;
 @@ -943,6 +943,11 @@
    void OnToolbarTabStripStateChanged(HydrogenLayoutStateController* controller);
  
    void OnProjectsPanelStateChanged(ProjectsPanelStateController* controller);
 +
 +  // Spaces helpers.
-+  void OnSpacesStateChanged();
++  void OnSpacesStateChanged(HydrogenSpacesController* controller);
 +  void UpdateSpacesEventMonitor();
 +  void HandleSpacesWheelEvent(const ui::MouseWheelEvent* event);
  
@@ -71,7 +79,7 @@ diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/v
 +  }
 +}
 +
-+void BrowserView::OnSpacesStateChanged() {
++void BrowserView::OnSpacesStateChanged(HydrogenSpacesController*) {
 +  UpdateSpacesEventMonitor();
 +}
 +
@@ -161,7 +169,7 @@ diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/v
 +        spaces_controller->RegisterOnStateChanged(
 +            base::BindRepeating(&BrowserView::OnSpacesStateChanged,
 +                                weak_ptr_factory_.GetWeakPtr()));
-+    OnSpacesStateChanged();
++    OnSpacesStateChanged(spaces_controller);
    }
  
    UpdateTabSearchBubbleHost();
@@ -216,7 +224,7 @@ diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/c
  #include "chrome/browser/ui/views/tabs/common/root_tab_collection_node.h"
  #include "chrome/browser/ui/views/tabs/common/tab_collection_node.h"
 @@ -153,3 +153,14 @@
- resize_area_->GetViewAccessibility().SetRole(ax::mojom::Role::kSlider);
+   resize_area_->GetViewAccessibility().SetRole(ax::mojom::Role::kSlider);
  
 +  // The space dock is the bottom-most element of the vertical tab strip, so
 +  // that the colored space dots sit along the bottom edge of the sidebar, in
@@ -229,7 +237,7 @@ diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/c
 +        state_controller_->IsCollapsed());
 +  }
 +
- state_controller_->SetDelegate(this);
+   state_controller_->SetDelegate(this);
 @@ -804,6 +817,13 @@
  
  void VerticalTabStripRegionView::OnCollapseStateChanged(
@@ -248,7 +256,7 @@ diff --git a/chrome/browser/ui/views/hydrogen/hydrogen_space_dock_view.h b/chrom
 new file mode 100644
 --- /dev/null
 +++ b/chrome/browser/ui/views/hydrogen/hydrogen_space_dock_view.h
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,108 @@
 +// Copyright 2026 The Hydrogen Authors
 +// You can use, redistribute, and/or modify this source code under
 +// the terms of the GPL-3.0 license that can be found in the LICENSE file.
@@ -263,15 +271,15 @@ new file mode 100644
 +#include "base/memory/raw_ptr.h"
 +#include "third_party/skia/include/core/SkColor.h"
 +#include "ui/base/metadata/metadata_header_macros.h"
-+#include "ui/base/models/simple_menu_model.h"
++#include "ui/menus/simple_menu_model.h"
 +#include "ui/gfx/geometry/point.h"
++#include "ui/views/controls/button/button.h"
 +#include "ui/views/context_menu_controller.h"
 +#include "ui/views/view.h"
 +
 +class HydrogenSpacesController;
 +
 +namespace views {
-+class Button;
 +class LabelButton;
 +class MenuRunner;
 +}  // namespace views
@@ -301,19 +309,21 @@ new file mode 100644
 +  void OnThemeChanged() override;
 +
 +  // views::ContextMenuController:
-+  void ShowContextMenuForView(
++  void ShowContextMenuForViewImpl(
 +      views::View* source,
 +      const gfx::Point& point,
 +      ui::mojom::MenuSourceType source_type) override;
 +
 +  // ui::SimpleMenuModel::Delegate:
 +  void ExecuteCommand(int command_id, int event_flags) override;
-+  void OnMenuClosed(ui::SimpleMenuModel* source) override;
++  void MenuClosed(ui::SimpleMenuModel* source) override;
 +
 + private:
 +  // A single colored dot. The active space's dot is filled with the space
 +  // accent; inactive dots are stroked outlines of their accent.
 +  class DotButton : public views::Button {
++    METADATA_HEADER(DotButton, views::Button)
++
 +   public:
 +    DotButton(HydrogenSpaceDockView* dock,
 +              const std::string& space_id,
@@ -328,7 +338,7 @@ new file mode 100644
 +    const std::string& space_id() const { return space_id_; }
 +
 +    // views::Button:
-+    void OnPaint(gfx::Canvas* canvas) override;
++    void PaintButtonContents(gfx::Canvas* canvas) override;
 +
 +   private:
 +    const raw_ptr<HydrogenSpaceDockView> dock_;
@@ -359,7 +369,7 @@ diff --git a/chrome/browser/ui/views/hydrogen/hydrogen_space_dock_view.cc b/chro
 new file mode 100644
 --- /dev/null
 +++ b/chrome/browser/ui/views/hydrogen/hydrogen_space_dock_view.cc
-@@ -0,0 +1,256 @@
+@@ -0,0 +1,260 @@
 +// Copyright 2026 The Hydrogen Authors
 +// You can use, redistribute, and/or modify this source code under
 +// the terms of the GPL-3.0 license that can be found in the LICENSE file.
@@ -370,6 +380,7 @@ new file mode 100644
 +#include <string>
 +#include <utility>
 +
++#include "base/functional/bind.h"
 +#include "cc/paint/paint_flags.h"
 +#include "chrome/browser/ui/color/chrome_color_id.h"
 +#include "chrome/browser/ui/hydrogen/hydrogen_spaces_controller.h"
@@ -381,7 +392,7 @@ new file mode 100644
 +#include "ui/gfx/color_utils.h"
 +#include "ui/gfx/geometry/point_f.h"
 +#include "ui/views/background.h"
-+#include "ui/views/controls/button/button.h"
++#include "ui/color/color_provider.h"
 +#include "ui/views/controls/button/label_button.h"
 +#include "ui/views/controls/menu/menu_runner.h"
 +#include "ui/views/layout/box_layout.h"
@@ -448,8 +459,8 @@ new file mode 100644
 +  SchedulePaint();
 +}
 +
-+void HydrogenSpaceDockView::DotButton::OnPaint(gfx::Canvas* canvas) {
-+  views::Button::OnPaint(canvas);
++void HydrogenSpaceDockView::DotButton::PaintButtonContents(gfx::Canvas* canvas) {
++  views::Button::PaintButtonContents(canvas);
 +
 +  const gfx::PointF center(width() / 2.f, height() / 2.f);
 +  cc::PaintFlags flags;
@@ -491,7 +502,7 @@ new file mode 100644
 +  on_state_changed_subscription_ =
 +      spaces_controller_->RegisterOnStateChanged(
 +          base::BindRepeating(
-+              [](HydrogenSpaceDockView* dock) { dock->OnSpacesChanged(); },
++              [](HydrogenSpaceDockView* dock, HydrogenSpacesController*) { dock->OnSpacesChanged(); },
 +              base::Unretained(this)));
 +
 +  OnSpacesChanged();
@@ -518,7 +529,7 @@ new file mode 100644
 +  UpdateTint();
 +}
 +
-+void HydrogenSpaceDockView::ShowContextMenuForView(
++void HydrogenSpaceDockView::ShowContextMenuForViewImpl(
 +    views::View* source,
 +    const gfx::Point& point,
 +    ui::mojom::MenuSourceType source_type) {
@@ -553,7 +564,7 @@ new file mode 100644
 +  }
 +}
 +
-+void HydrogenSpaceDockView::OnMenuClosed(ui::SimpleMenuModel* source) {
++void HydrogenSpaceDockView::MenuClosed(ui::SimpleMenuModel* source) {
 +  context_menu_runner_.reset();
 +  context_menu_model_.reset();
 +}
@@ -597,12 +608,12 @@ new file mode 100644
 +  const HydrogenSpace* active = spaces_controller_->GetActiveSpace();
 +  if (!active || active->accent_color == SK_ColorTRANSPARENT) {
 +    SetBackground(views::CreateSolidBackground(
-+        GetColorProvider()->GetColor(ui::kColorToolbar)));
++        GetColorProvider()->GetColor(kColorToolbar)));
 +    return;
 +  }
 +
 +  const SkColor base =
-+      GetColorProvider()->GetColor(ui::kColorToolbar);
++      GetColorProvider()->GetColor(kColorToolbar);
 +  const SkColor tint =
 +      color_utils::AlphaBlend(active->accent_color, base, kDockTintAlpha);
 +  SetBackground(
@@ -613,6 +624,9 @@ new file mode 100644
 +void HydrogenSpaceDockView::UpdateVisibility() {
 +  SetVisible(!collapsed_ && spaces_controller_->IsEnabled());
 +}
++
++BEGIN_METADATA(HydrogenSpaceDockView, DotButton)
++END_METADATA
 +
 +BEGIN_METADATA(HydrogenSpaceDockView)
 +END_METADATA

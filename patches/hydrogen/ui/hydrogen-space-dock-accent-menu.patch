@@ -6,17 +6,17 @@
    // ui::SimpleMenuModel::Delegate:
 +  bool IsCommandIdChecked(int command_id) const override;
    void ExecuteCommand(int command_id, int event_flags) override;
-   void OnMenuClosed(ui::SimpleMenuModel* source) override;
+   void MenuClosed(ui::SimpleMenuModel* source) override;
  
-@@ -75,6 +76,7 @@
+@@ -77,6 +78,7 @@
      void SetActive(bool is_active);
  
      const std::string& space_id() const { return space_id_; }
 +    SkColor accent_color() const { return accent_color_; }
  
      // views::Button:
-     void OnPaint(gfx::Canvas* canvas) override;
-@@ -99,8 +101,10 @@
+     void PaintButtonContents(gfx::Canvas* canvas) override;
+@@ -101,8 +103,10 @@
  
    raw_ptr<views::LabelButton> add_button_ = nullptr;
    std::unique_ptr<ui::SimpleMenuModel> context_menu_model_;
@@ -110,7 +110,7 @@
      spaces_controller_->AssignActiveTabToSpace(context_menu_space_id_);
    }
 @@ -189,6 +219,7 @@
- void HydrogenSpaceDockView::OnMenuClosed(ui::SimpleMenuModel* source) {
+ void HydrogenSpaceDockView::MenuClosed(ui::SimpleMenuModel* source) {
    context_menu_runner_.reset();
    context_menu_model_.reset();
 +  accent_submenu_model_.reset();
